@@ -68,14 +68,15 @@ class AccountRepository(
         userName: UserName,
         userPassword: UserPassword
     ): Result<Unit> = withContext(context) {
+        val normalizedServerUrl = ServerUrl(normalizeUrl(serverUrl.url))
         val result = minifluxService.me.get(
-            accountUrl = serverUrl.url,
+            accountUrl = normalizedServerUrl.url,
             accountUsername = userName.name,
             accountPassword = userPassword.password
         )
         if (result is Result.Success) {
             withContext(NonCancellable) {
-                val serverId = constafluxDatabase.serverQueries.insert(serverUrl)
+                val serverId = constafluxDatabase.serverQueries.insert(normalizedServerUrl)
                 currentAccount = constafluxDatabase.upsertAccount(
                     serverId = serverId,
                     userName = UserName(result.data.username),
@@ -92,7 +93,8 @@ class AccountRepository(
     suspend fun deleteCurrentAccount() = withContext(context + NonCancellable) {
         currentAccount = (constafluxDatabase.userQueries.deleteCurrentAndSwitch() ?: NO_ACCOUNT)
     }
-
+    private fun normalizeUrl(url: String): String =
+        url.trim().let { if (it.isNotEmpty() && !it.contains("://")) "http://$it" else it }
     suspend fun checkValidAccounts(): Result<List<Account>> = withContext(context) {
         val validUsers = mutableListOf<Account>()
         val invalidUsers = mutableListOf<Account>()
@@ -119,7 +121,7 @@ class AccountRepository(
         account: Account
     ): Result<Unit> = withContext(context) {
         val result = minifluxService.me.get(
-            accountUrl = account.serverUrl.url,
+            accountUrl = normalizeUrl(account.serverUrl.url),
             accountUsername = account.userName.name,
             accountPassword = account.userPassword.password
         )
